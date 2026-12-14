@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Raum 3D – Projektor</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #board { position: relative; background: #fff; overflow: hidden; }
+  .item { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<div id="board"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/config.js"></script>
+<script src="/net.js"></script>
+<script src="/space.js"></script>
+<script>
+var room = new Room(document.getElementById("board"));
+followRoom(io("/raum3d"), room, function () { room.fit(window.innerWidth, window.innerHeight); });
+// A click switches fullscreen on and off.
+document.addEventListener("click", function () {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen();
+});
+</script>
+</body>
+</html>

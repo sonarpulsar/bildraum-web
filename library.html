@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bibliothek</title>
+<style>
+  body{font-family:sans-serif;background:#262626;color:#fff;margin:0;padding:16px}
+  h2{margin:24px 0 8px}
+  .grid{display:flex;flex-wrap:wrap;gap:12px}
+  .card{background:#333;padding:8px;border-radius:10px;text-align:center;font-size:14px}
+  .assets img{width:120px;height:120px;object-fit:contain;background:#555;border-radius:6px;display:block}
+  .saved img{width:320px;height:180px;object-fit:contain;background:#555;display:block}
+  button,.btn,a{font-size:15px;margin:6px 4px 0;padding:8px 12px;border:0;border-radius:8px;background:#555;color:#fff;text-decoration:none;display:inline-block;cursor:pointer}
+  .red{background:#c62828}
+  #msg{color:#ffd54f;margin:8px 0;min-height:1.2em}
+</style></head><body>
+<a href="/start">← Start</a>
+<h1>Bibliothek</h1>
+<div id="msg"></div>
+<div>
+  <label class="btn">Bilder hochladen<input id="file" type="file" accept="image/*" multiple hidden></label>
+  <small style="color:#aaa">Am besten PNG mit transparentem Hintergrund (ausgeschnitten). Es wird auf 512 px verkleinert.</small>
+</div>
+<div>
+  <button class="red" id="clearBild">Bildraum leeren</button>
+  <button class="red" id="clearRaum">Raum 3D leeren</button>
+</div>
+<h2>Bilder</h2>
+<div class="grid assets" id="assets"></div>
+<h2>Exportierte Leinwände</h2>
+<div class="grid saved" id="saved"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/config.js"></script>
+<script src="/net.js"></script>
+<script>
+var $ = function (id) { return document.getElementById(id); };
+function el(tag, props) { return Object.assign(document.createElement(tag), props); }
+function msg(t) { $("msg").textContent = t; }
+function run(promise, ok) { return promise.then(function () { if (ok) msg(ok); }).catch(function (e) { msg("Fehler: " + e.message); }); }
+var socket = io();
+var A = window.BildraumAdmin, BASE = (window.BILDRAUM.url + "/storage/v1/object/public/");
+
+function showAssets() {
+  A.assetsFull().then(function (list) {
+    $("assets").textContent = list.length ? "" : "Noch keine Bilder.";
+    list.slice().reverse().forEach(function (a) {
+      var b = el("button", { textContent: "Löschen", className: "red" });
+      b.onclick = function () {
+        if (confirm("Bild löschen? Es verschwindet auch von den Leinwänden.")) run(A.deleteAsset(a), "Bild gelöscht.");
+      };
+      $("assets").appendChild(el("div", { className: "card" })).append(el("img", { src: BASE + "thumbs/" + a.id + "." + a.ext }), b);
+    });
+  });
+}
+function showSaved(list) {
+  $("saved").textContent = list.length ? "" : "Noch nichts exportiert.";
+  list.slice().reverse().forEach(function (s) {
+    var url = BASE + "saved/" + s.id + ".png";
+    var b = el("button", { textContent: "Löschen", className: "red" });
+    b.onclick = function () { if (confirm("„" + s.name + "“ löschen?")) run(A.deleteSaved(s), "Gelöscht."); };
+    $("saved").appendChild(el("div", { className: "card" })).append(
+      el("img", { src: url }), el("div", { textContent: s.name + " · " + new Date(s.created).toLocaleString("de-DE") }),
+      el("a", { href: url, target: "_blank", textContent: "Öffnen" }), b);
+  });
+}
+socket.on("hello", function (s) { showAssets(); showSaved(s.saved); });
+socket.on("assets", showAssets);
+socket.on("saved", showSaved);
+$("file").onchange = function () {
+  var files = Array.prototype.slice.call($("file").files);
+  msg("Lade hoch …");
+  files.reduce(function (p, f) { return p.then(function () { return A.uploadImage(f); }); }, Promise.resolve())
+    .then(function () { msg(files.length + " Bild(er) hochgeladen."); }).catch(function (e) { msg("Fehler: " + e.message); });
+  $("file").value = "";
+};
+$("clearBild").onclick = function () { if (confirm("Alles vom Bildraum löschen?")) run(A.clearBoard("bild"), "Bildraum leer."); };
+$("clearRaum").onclick = function () { if (confirm("Alles vom Raum 3D löschen?")) run(A.clearBoard("raum"), "Raum 3D leer."); };
+</script></body></html>

@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bildraum</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #262626; color: #fff; font-family: sans-serif; overscroll-behavior: none; }
+  body { display: flex; }
+  #side { width: 22vw; min-width: 150px; max-width: 260px; height: 100%; overflow-y: auto; background: #1a1a1a; padding: 6px; display: flex; flex-wrap: wrap; align-content: flex-start; }
+  .thumb { width: 50%; height: 11vw; min-height: 70px; max-height: 125px; padding: 4px; touch-action: pan-y; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; background: #333; border-radius: 8px; pointer-events: none; }
+  #empty { padding: 10px; color: #999; font-size: 15px; }
+  #main { flex: 1; position: relative; overflow: hidden; touch-action: none; }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #board { position: absolute; left: 0; top: 0; background: #fff; box-shadow: 0 0 0 2px #888, 0 0 0 4px #262626; }   /* the frame = what the projector shows; pictures may lie outside */
+  #tools { position: absolute; right: 8px; top: 74px; z-index: 7; display: flex; flex-direction: column; }
+  .tool { font-size: 20px; min-width: 54px; padding: 10px 8px; margin-bottom: 8px; border: 2px solid #888; border-radius: 10px; background: #333; color: #fff; }
+  #editor { position: fixed; left: 50%; top: 8px; width: 94%; max-width: 640px; transform: translateX(-50%); background: #333; border-radius: 14px; padding: 12px; z-index: 35; display: none; }
+  #editor textarea { width: 100%; height: 84px; font-size: 24px; border: 0; border-radius: 8px; padding: 8px; resize: none; -webkit-user-select: text; user-select: text; text-align: center; }
+  #editor .row { display: flex; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  #editor .sw { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #666; margin-right: 8px; }
+  #editor .sw.on, #editor .st.on { border-color: #4fc3f7; }
+  #editor .st { font-size: 20px; padding: 8px 14px; margin-right: 8px; border: 3px solid #666; border-radius: 10px; background: #222; color: #fff; }
+  #editor input[type=range] { flex: 1; min-width: 140px; }
+  #editor .go { font-size: 20px; padding: 12px 24px; border: 0; border-radius: 10px; margin-left: 8px; }
+  #edOk { background: #4caf50; color: #fff; }
+  .item { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .item.locked { opacity: 0.55; }
+  .help { position: absolute; left: 8px; right: 8px; text-align: center; font-size: 15px; line-height: 1.5; color: #ddd; pointer-events: none; }
+  .help b { color: #fff; }
+  #helpTop { top: 8px; padding: 0 190px 0 8px; }
+  #bg { position: absolute; top: 8px; right: 8px; z-index: 7; font-size: 15px; padding: 10px 14px; border: 2px solid #888; border-radius: 10px; background: #333; color: #fff; }
+  #helpBottom { bottom: 8px; }
+  #outline { position: absolute; transform-origin: 0 0; left: 0; top: 0; border: 2px dashed #1565c0; box-shadow: 0 0 0 1px #fff; pointer-events: none; display: none; z-index: 5; }
+  .btn { position: absolute; left: 0; top: 0; width: 48px; height: 48px; margin: -24px 0 0 -24px; border: 2px solid #000; border-radius: 50%; background: #fff; color: #000; font-size: 28px; line-height: 42px; text-align: center; display: none; z-index: 6; touch-action: none; }
+  #bDel { background: #eb5d40; color: #fff; }
+  .btn svg { display: block; margin: 8px auto; pointer-events: none; }   /* Android 6 has no arrow glyph */
+  #ghost { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; object-fit: contain; pointer-events: none; display: none; z-index: 20; opacity: 0.85; }
+  #exportBox { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 40; }
+  #exportBox div { background: #333; padding: 22px; border-radius: 14px; text-align: center; font-size: 20px; width: 90%; max-width: 480px; }
+  #exportBox input { width: 100%; font-size: 22px; padding: 10px; margin-top: 12px; border: 0; border-radius: 8px; text-align: center; -webkit-user-select: text; user-select: text; }
+  #exportBox button { font-size: 20px; margin: 18px 8px 0; padding: 14px 28px; border: 0; border-radius: 10px; }
+  #exOk { background: #4caf50; color: #fff; }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #fff; color: #000; padding: 10px 18px; border-radius: 20px; display: none; z-index: 30; }
+  #confirm { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 40; }
+  #confirm div { background: #333; padding: 24px; border-radius: 14px; text-align: center; font-size: 22px; }
+  #confirm button { font-size: 20px; margin: 18px 8px 0; padding: 14px 28px; border: 0; border-radius: 10px; }
+  #yes { background: #eb5d40; color: #fff; }
+  #offline { position: fixed; top: 6px; right: 6px; background: #eb5d40; padding: 6px 12px; border-radius: 12px; z-index: 30; }
+</style>
+</head>
+<body>
+  <div id="side"></div>
+  <div id="main">
+    <div class="help" id="helpTop">
+      <b>Zieh ein Bild aus der linken Leiste auf die Fläche.</b><br>
+      Wisch in der Leiste nach oben oder unten, um mehr Bilder zu sehen.
+    </div>
+    <button id="bg"></button>
+    <div id="tools">
+      <button class="tool" id="zIn">+</button>
+      <button class="tool" id="zOut">−</button>
+      <button class="tool" id="zFit">Alles</button>
+      <button class="tool" id="addText">Text</button>
+      <button class="tool" id="export">Export</button>
+    </div>
+    <div id="stage"><div id="board"></div></div>
+    <div class="help" id="helpBottom">
+      <b>Leinwand:</b> auf leere Fläche tippen und ziehen = verschieben · zwei Finger = zoomen (immer die Leinwand)<br>
+      <b>Verschieben:</b> mit einem Finger ziehen · <b>Größe und Drehen:</b> am Pfeil-Knopf (ausgewählt)<br>
+      Bild antippen: <b>+</b> nach vorne · <b>−</b> nach hinten · <b>✕</b> löschen
+    </div>
+    <div id="outline"></div>
+    <div class="btn" id="bUp">+</div>
+    <div class="btn" id="bDel">✕</div>
+    <div class="btn" id="bDown">−</div>
+    <div class="btn" id="bEdit" style="font-size:20px;font-weight:bold">Aa</div>
+    <div class="btn" id="bTurn"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 12V5h7M19 12v7h-7"/></svg></div>
+  </div>
+  <img id="ghost" alt="">
+  <div id="editor">
+    <textarea id="edText" maxlength="400" placeholder="Text eingeben"></textarea>
+    <div class="row" id="edColors"></div>
+    <div class="row" id="edStyles"></div>
+    <div class="row"><span style="flex:1"></span><button class="go" id="edNo">Abbrechen</button><button class="go" id="edOk">Fertig</button></div>
+  </div>
+  <div id="toast"></div>
+  <div id="offline">Verbinde …</div>
+  <div id="exportBox"><div>Leinwand in die Bibliothek exportieren?<br><small style="color:#bbb">Es wird der Bildausschnitt mit dem Rahmen gespeichert.</small><br><input id="exName" maxlength="60"><br><button id="exNo">Abbrechen</button><button id="exOk">Exportieren</button></div></div>
+  <div id="confirm"><div>Bild von der Leinwand löschen?<br><button id="no">Abbrechen</button><button id="yes">Löschen</button></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/config.js"></script>
+<script src="/net.js"></script>
+<script src="/board.js"></script>
+<script>
+var MOVE_SEND_MS = 80;
+var $ = function (id) { return document.getElementById(id); };
+var main = $("main"), boardEl = $("board"), side = $("side");
+var board = new Board(boardEl);
+var socket = io();
+var locks = {};        // item id -> socket id
+var selected = null;   // item id held by this tablet
+var pointers = {};     // pointerId -> {x, y} in canvas units, on the stage
+var gesture = null;    // {type: "move" | "pinch" | "handle", ...}
+var lastSend = 0, sendTimer = null, toastTimer = null, keepTimer = null;
+var alphaMasks = {};   // asset id -> {w, h, data}
+var view = { x: 0, y: 0, s: 1 };   // the stage (zoom and pan) on this tablet only
+var MIN_ZOOM = 0.12, MAX_ZOOM = 6;
+board.world = { x0: 0, y0: 0, x1: 1600, y1: 900 };
+
+function applyView() {
+  $("stage").style.transform = "translate(" + view.x + "px," + view.y + "px) scale(" + view.s + ")";
+  drawSelection();
+}
+function resetView() {
+  view.s = 1;
+  view.x = (main.clientWidth - board.size.w * board.k) / 2;
+  view.y = (main.clientHeight - board.size.h * board.k) / 2;
+  applyView();
+}
+function zoomAt(factor, cx, cy) {   // cx, cy: screen point relative to main that stays in place
+  var s = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.s * factor));
+  view.x = cx - (cx - view.x) * s / view.s;
+  view.y = cy - (cy - view.y) * s / view.s;
+  view.s = s;
+  applyView();
+}
+function toScreen(x, y) { return { x: view.x + x * board.k * view.s, y: view.y + y * board.k * view.s }; }
+
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { $("toast").style.display = "none"; }, 1800);
+}
+function resize() {
+  var help = Math.max($("helpTop").offsetHeight, $("helpBottom").offsetHeight) + 14;
+  board.fit(main.clientWidth - 16, main.clientHeight - 2 * help);
+  resetView();
+}
+
+// ---------- server ----------
+socket.on("hello", function (s) {
+  $("offline").style.display = "none";
+  setBg(s.bg);
+  board.size = s.size; if (s.world) board.world = s.world; locks = s.locks; selected = null; gesture = null;
+  setAssets(s.assets);
+  board.items = s.items;
+  resize(); drawLocks();
+});
+socket.on("disconnect", function () { $("offline").style.display = "block"; select(null); });
+socket.on("assets", setAssets);
+socket.on("bg", setBg);
+function setBg(v) {
+  board.setBg(v);
+  $("bg").textContent = v === "black" ? "Hintergrund: weiß" : "Hintergrund: schwarz";   // shows what a tap does
+}
+$("zIn").addEventListener("click", function () { zoomAt(1.4, main.clientWidth / 2, main.clientHeight / 2); });
+$("zOut").addEventListener("click", function () { zoomAt(1 / 1.4, main.clientWidth / 2, main.clientHeight / 2); });
+$("zFit").addEventListener("click", resetView);
+main.addEventListener("wheel", function (e) {
+  e.preventDefault();
+  var r = main.getBoundingClientRect();
+  zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+$("bg").addEventListener("click", function () { socket.emit("bg", board.bg === "black" ? "white" : "black"); });
+socket.on("items", function (items) {
+  var mine = selected && board.find(selected);
+  board.items = items.map(function (i) {   // keep what this tablet is moving right now
+    return mine && i.id === selected ? mine : i;
+  });
+  if (selected && !board.find(selected)) { selected = null; gesture = null; $("confirm").style.display = "none"; }
+  board.draw(); drawLocks(); drawSelection();
+});
+socket.on("locks", function (l) {
+  locks = l;
+  if (selected && locks[selected] !== socket.id && !gesture) { selected = null; $("confirm").style.display = "none"; }
+  drawLocks(); drawSelection();
+});
+socket.on("moves", function (m) { board.applyMoves(m, socket.id); });
+
+function drawLocks() {
+  Object.keys(board.nodes).forEach(function (id) {
+    board.nodes[id].classList.toggle("locked", !!locks[id] && locks[id] !== socket.id);
+  });
+}
+
+// ---------- image library ----------
+function setAssets(list) {
+  board.setAssets(list);
+  side.textContent = "";
+  if (!list.length) {
+    var e = document.createElement("div");
+    e.id = "empty"; e.textContent = "Noch keine Bilder.";
+    side.appendChild(e);
+  }
+  list.slice().reverse().forEach(function (a) {   // newest first
+    var d = document.createElement("div");
+    d.className = "thumb";
+    var img = document.createElement("img");
+    img.src = thumbUrl(a.id);
+    img.loading = "lazy";
+    d.appendChild(img);
+    thumbDrag(d, a.id, img.src);
+    side.appendChild(d);
+  });
+}
+
+// Drag sideways out of the list (up/down scrolls the list).
+function thumbDrag(el, asset, src) {
+  var start = null, dragging = false;
+  el.addEventListener("pointerdown", function (e) { start = { x: e.clientX, y: e.clientY }; dragging = false; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", function (e) {
+    if (!start) return;
+    var dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!dragging && dx > 10 && dx > Math.abs(dy)) {
+      dragging = true;
+      $("ghost").src = src;
+      $("ghost").style.display = "block";
+    }
+    if (dragging) { $("ghost").style.left = e.clientX + "px"; $("ghost").style.top = e.clientY + "px"; }
+  });
+  function end(e) {
+    if (dragging && e.type === "pointerup") drop(asset, e.clientX, e.clientY);
+    start = null; dragging = false;
+    $("ghost").style.display = "none";
+  }
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+}
+function drop(asset, cx, cy) {
+  var m = main.getBoundingClientRect();
+  if (cx < m.left || cx > m.right || cy < m.top || cy > m.bottom) return;
+  var r = boardEl.getBoundingClientRect(), kk = board.k * view.s;
+  socket.emit("add", { asset: asset, x: (cx - r.left) / kk, y: (cy - r.top) / kk }, function (res) {
+    if (res.error) return toast(res.error);
+    selected = res.id;
+    keepHolding();
+    drawLocks(); drawSelection();
+  });
+}
+
+// ---------- selection ----------
+// A selected item stays locked for this tablet; the lock is given up after 8 s without a touch.
+function keepHolding() {
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(function () {
+    if (Object.keys(pointers).length || editing()) return keepHolding();
+    select(null);
+  }, 8000);
+}
+function select(id) {
+  if (id === null) {
+    if (selected) socket.emit("release");
+    selected = null;
+    $("confirm").style.display = "none";
+  } else {
+    selected = id;
+    keepHolding();
+  }
+  drawSelection();
+}
+// Corner points of an item on screen, relative to the stage.
+function drawSelection() {
+  var it = selected && board.find(selected);
+  var els = [$("outline"), $("bUp"), $("bDel"), $("bDown"), $("bTurn")];
+  els.forEach(function (e) { e.style.display = it ? "block" : "none"; });
+  $("bEdit").style.display = it && it.type === "text" ? "block" : "none";
+  if (!it) return;
+  var b = board.baseSize(it), f = it.w / BASE * board.k * view.s;
+  var w = b.w * f, h = b.h * f;
+  var c = toScreen(it.x, it.y), cx = c.x, cy = c.y;
+  var rad = it.rot * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+  var o = $("outline");
+  o.style.width = w + "px"; o.style.height = h + "px";
+  o.style.transform = "translate(" + (cx - w / 2 - 2) + "px," + (cy - h / 2 - 2) + "px) rotate(" + it.rot + "deg)";
+  var hw = Math.max(w / 2, 56), hh = Math.max(h / 2, 56);   // buttons never on top of each other
+  function put(el, sx, sy) {
+    var x = cx + sx * hw * cos - sy * hh * sin, y = cy + sx * hw * sin + sy * hh * cos;
+    el.style.left = Math.min(main.clientWidth - 26, Math.max(26, x)) + "px";
+    el.style.top = Math.min(main.clientHeight - 26, Math.max(26, y)) + "px";
+  }
+  put($("bUp"), -1, -1); put($("bDel"), 1, -1); put($("bDown"), -1, 1); put($("bTurn"), 1, 1); put($("bEdit"), 0, 1);
+}
+
+// Which item is under the finger? The whole rectangle of an image can be touched, but a visible part
+// wins over a transparent one, and the selected item keeps its transparent parts.
+function mask(asset) {
+  if (alphaMasks[asset]) return alphaMasks[asset];
+  var img = null;
+  Object.keys(board.nodes).some(function (id) {
+    var it = board.find(id);
+    if (it && it.asset === asset && board.nodes[id].complete) img = board.nodes[id];
+    return !!img;
+  });
+  if (!img || !img.naturalWidth) return null;
+  var c = document.createElement("canvas");
+  c.width = c.height = 64;
+  var g = c.getContext("2d");
+  g.drawImage(img, 0, 0, 64, 64);
+  return (alphaMasks[asset] = g.getImageData(0, 0, 64, 64).data);
+}
+function hit(p) {
+  var box = null;   // topmost item touched only on a transparent part
+  for (var i = board.items.length - 1; i >= 0; i--) {
+    var it = board.items[i], b = board.baseSize(it), f = it.w / BASE;
+    var rad = -it.rot * Math.PI / 180, dx = p.x - it.x, dy = p.y - it.y;
+    var x = (dx * Math.cos(rad) - dy * Math.sin(rad)) / (b.w * f) + 0.5;
+    var y = (dx * Math.sin(rad) + dy * Math.cos(rad)) / (b.h * f) + 0.5;
+    if (x < 0 || x >= 1 || y < 0 || y >= 1) continue;
+    if (it.type === "text") return it;
+    var m = mask(it.asset);
+    if (!m || m[(Math.floor(y * 64) * 64 + Math.floor(x * 64)) * 4 + 3] > 40) return it;
+    if (it.id === selected) return it;
+    box = box || it;
+  }
+  return box;
+}
+
+// ---------- touch on the canvas ----------
+function point(e) {   // x, y in canvas units; cx, cy in screen pixels on main
+  var r = boardEl.getBoundingClientRect(), m = main.getBoundingClientRect(), kk = board.k * view.s;
+  return { x: (e.clientX - r.left) / kk, y: (e.clientY - r.top) / kk, cx: e.clientX - m.left, cy: e.clientY - m.top };
+}
+function pair(sx, sy) {   // sx, sy: which fields to use ("x","y" canvas units or "cx","cy" pixels)
+  sx = sx || "x"; sy = sy || "y";
+  var ids = Object.keys(pointers);
+  var a = pointers[ids[0]], b = pointers[ids[1]];
+  return { mx: (a[sx] + b[sx]) / 2, my: (a[sy] + b[sy]) / 2, d: Math.hypot(b[sx] - a[sx], b[sy] - a[sy]) || 1, a: Math.atan2(b[sy] - a[sy], b[sx] - a[sx]) };
+}
+function startView() {
+  gesture = { type: "view", start: pair("cx", "cy"), vx: view.x, vy: view.y, vs: view.s };
+}
+function startMove(it, p) { gesture = { type: "move", id: it.id, dx: it.x - p.x, dy: it.y - p.y }; }
+// Take the item (the server refuses if another tablet holds it).
+function grab(id) {
+  select(id);
+  socket.emit("grab", { id: id }, function (ok) {
+    if (ok) return;
+    toast("Das hat gerade jemand anders");
+    if (selected === id) { selected = null; gesture = null; drawSelection(); }
+  });
+}
+
+main.addEventListener("pointerdown", function (e) {
+  if (e.target.classList.contains("btn") || e.target.classList.contains("tool") || e.target.id === "bg") return;
+  main.setPointerCapture(e.pointerId);
+  var p = point(e);
+  pointers[e.pointerId] = p;
+  var n = Object.keys(pointers).length;
+  if (n === 2) {   // two fingers always zoom and pan the canvas, never an item
+    if (gesture && gesture.type === "move" && selected) sendMove();
+    return startView();
+  }
+  if (n > 1) return;
+  var it = hit(p);
+  if (!it) { gesture = { type: "pan", sx: p.cx, sy: p.cy, vx: view.x, vy: view.y, moved: false }; return; }
+  if (locks[it.id] && locks[it.id] !== socket.id) { toast("Das hat gerade jemand anders"); return; }
+  gesture = { type: "pending", id: it.id, p0: p };   // selected only when it is dragged or tapped, not when a pinch starts on it
+});
+main.addEventListener("pointermove", function (e) {
+  if (!pointers[e.pointerId]) return;
+  pointers[e.pointerId] = point(e);
+  if (!gesture) return;
+  var q = pointers[e.pointerId];
+  if (gesture.type === "pending") {
+    if (Math.hypot(q.cx - gesture.p0.cx, q.cy - gesture.p0.cy) < 8) return;
+    var pit = board.find(gesture.id);
+    if (!pit) return;
+    grab(pit.id);
+    startMove(pit, gesture.p0);
+  }
+  if (gesture.type === "pan") {
+    var ddx = q.cx - gesture.sx, ddy = q.cy - gesture.sy;
+    if (!gesture.moved && Math.hypot(ddx, ddy) < 8) return;
+    gesture.moved = true;
+    view.x = gesture.vx + ddx; view.y = gesture.vy + ddy;
+    return applyView();
+  }
+  if (gesture.type === "view") {
+    if (Object.keys(pointers).length < 2) return;
+    var t2 = pair("cx", "cy"), g = gesture, s = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, g.vs * t2.d / g.start.d));
+    view.x = t2.mx - (g.start.mx - g.vx) * s / g.vs;
+    view.y = t2.my - (g.start.my - g.vy) * s / g.vs;
+    view.s = s;
+    return applyView();
+  }
+  if (!selected) return;
+  var it = board.find(selected);
+  if (!it) return;
+  if (gesture.type === "move") {
+    it.x = pointers[e.pointerId].x + gesture.dx;
+    it.y = pointers[e.pointerId].y + gesture.dy;
+  } else return;
+  changed(it);
+});
+function pointerEnd(e) {
+  if (!pointers[e.pointerId]) return;
+  delete pointers[e.pointerId];
+  if (Object.keys(pointers).length) { if (gesture && gesture.type === "view") gesture = null; return; }
+  if (gesture && gesture.type === "pending") { var tid = gesture.id; gesture = null; if (board.find(tid)) grab(tid); return keepHolding(); }
+  if (gesture && gesture.type === "pan") { if (!gesture.moved) select(null); }
+  else if (selected) { sendMove(); keepHolding(); }
+  gesture = null;
+}
+main.addEventListener("pointerup", pointerEnd);
+main.addEventListener("pointercancel", pointerEnd);
+
+function changed(it) {
+  var wd = board.world;
+  it.x = Math.min(wd.x1, Math.max(wd.x0, it.x));
+  it.y = Math.min(wd.y1, Math.max(wd.y0, it.y));
+  it.w = it.type === "text" ? Math.min(600, Math.max(12, it.w)) : Math.min(1600, Math.max(60, it.w));
+  board.place(it);
+  drawSelection();
+  if (!sendTimer) sendTimer = setTimeout(sendMove, Math.max(0, MOVE_SEND_MS - (Date.now() - lastSend)));
+}
+function sendMove() {
+  clearTimeout(sendTimer);
+  sendTimer = null;
+  var it = selected && board.find(selected);
+  if (!it) return;
+  lastSend = Date.now();
+  socket.emit("move", { id: it.id, x: it.x, y: it.y, w: it.w, rot: it.rot });
+}
+
+// ---------- corner buttons ----------
+$("bUp").addEventListener("click", function () { keepHolding(); socket.emit("layer", { id: selected, dir: 1 }); });
+$("bDown").addEventListener("click", function () { keepHolding(); socket.emit("layer", { id: selected, dir: -1 }); });
+$("bDel").addEventListener("click", function () { keepHolding(); $("confirm").style.display = "flex"; });
+$("no").addEventListener("click", function () { $("confirm").style.display = "none"; keepHolding(); });
+$("yes").addEventListener("click", function () {
+  socket.emit("grab", { id: selected }, function (ok) {
+    if (ok) socket.emit("remove", { id: selected });
+    $("confirm").style.display = "none";
+  });
+});
+// Rotate and scale with one finger.
+var turn = null;
+$("bTurn").addEventListener("pointerdown", function (e) {
+  var it = selected && board.find(selected);
+  if (!it) return;
+  e.stopPropagation();
+  $("bTurn").setPointerCapture(e.pointerId);
+  var p = point(e);
+  turn = { d: Math.hypot(p.x - it.x, p.y - it.y) || 1, a: Math.atan2(p.y - it.y, p.x - it.x), w: it.w, rot: it.rot };
+  pointers[e.pointerId] = p;
+  socket.emit("grab", { id: it.id }, function () {});
+});
+$("bTurn").addEventListener("pointermove", function (e) {
+  e.stopPropagation();
+  var it = turn && selected && board.find(selected);
+  if (!it) return;
+  var p = point(e);
+  it.w = turn.w * Math.hypot(p.x - it.x, p.y - it.y) / turn.d;
+  it.rot = turn.rot + (Math.atan2(p.y - it.y, p.x - it.x) - turn.a) * 180 / Math.PI;
+  changed(it);
+});
+["pointerup", "pointercancel"].forEach(function (name) {
+  $("bTurn").addEventListener(name, function (e) {
+    e.stopPropagation();
+    delete pointers[e.pointerId];
+    turn = null;
+    sendMove(); keepHolding();
+  });
+});
+
+// ---------- export to the library ----------
+var exporting = false;
+$("export").addEventListener("click", function () {
+  var d = new Date(), pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  $("exName").value = "Collage " + pad(d.getDate()) + "." + pad(d.getMonth() + 1) + ". " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  $("exportBox").style.display = "flex";
+});
+$("exNo").addEventListener("click", function () { $("exportBox").style.display = "none"; });
+$("exOk").addEventListener("click", function () {
+  if (exporting) return;
+  exporting = true;
+  var name = $("exName").value.trim() || "Collage";
+  $("exportBox").style.display = "none";
+  toast("Exportiere …");
+  board.renderPng(1920).then(function (png) {
+    return window.apiExport(name, png);
+  }).then(function () { toast("In der Bibliothek gespeichert"); })
+    .catch(function (e) { toast("Export fehlgeschlagen: " + e.message); })
+    .then(function () { exporting = false; });
+});
+
+// ---------- text ----------
+var COLORS = ["#000000", "#ffffff", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa"];
+var ed = { id: null, color: "#000000", style: "b" }, edTimer = null;
+function editing() { return $("editor").style.display === "block"; }
+COLORS.forEach(function (c) {
+  var d = document.createElement("button");
+  d.className = "sw"; d.style.background = c; d.dataset.c = c;
+  d.addEventListener("click", function () { ed.color = c; drawEditor(); });
+  $("edColors").appendChild(d);
+});
+Object.keys(TEXT_STYLES).forEach(function (k) {
+  var d = document.createElement("button");
+  d.className = "st"; d.dataset.k = k; d.textContent = TEXT_STYLES[k].name;
+  d.style.cssText = TEXT_STYLES[k].css;
+  d.addEventListener("click", function () { ed.style = k; drawEditor(); });
+  $("edStyles").appendChild(d);
+});
+function drawEditor() {
+  Array.prototype.forEach.call($("edColors").children, function (d) { d.classList.toggle("on", d.dataset.c === ed.color); });
+  Array.prototype.forEach.call($("edStyles").children, function (d) { d.classList.toggle("on", d.dataset.k === ed.style); });
+  var v = parseInt(ed.color.slice(1), 16), lum = (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255;
+  var t = $("edText");
+  t.style.cssText = TEXT_STYLES[ed.style].css + ";color:" + ed.color + ";background:" + (lum > 0.6 ? "#333" : "#fff");
+}
+function openEditor(it) {
+  ed.id = it ? it.id : null;
+  ed.color = it ? it.color : (board.bg === "black" ? "#ffffff" : "#000000");
+  ed.style = it ? it.style : "b";
+  $("edText").value = it ? it.text : "";
+  $("editor").style.display = "block";
+  drawEditor();
+  $("edText").focus();
+  clearInterval(edTimer);
+  edTimer = setInterval(function () { if (ed.id) socket.emit("grab", { id: ed.id }, function () {}); }, 4000);   // keep the lock while typing
+}
+function closeEditor() {
+  clearInterval(edTimer);
+  $("editor").style.display = "none";
+  $("edText").blur();
+  keepHolding();
+}
+$("addText").addEventListener("click", function () { openEditor(null); });
+$("bEdit").addEventListener("click", function () {
+  var it = selected && board.find(selected);
+  if (it && it.type === "text") openEditor(it);
+});
+$("edNo").addEventListener("click", closeEditor);
+$("edOk").addEventListener("click", function () {
+  var text = $("edText").value;
+  var size = Math.min(400, Math.max(24, Math.round(40 / (board.k * view.s))));   // new text: readable at the current zoom
+  if (!text.trim()) return closeEditor();
+  if (!ed.id) {
+    var c = main.getBoundingClientRect(), r = boardEl.getBoundingClientRect(), kk = board.k * view.s;
+    socket.emit("add", { type: "text", text: text, color: ed.color, style: ed.style, size: size,
+      x: (c.left + c.width / 2 - r.left) / kk, y: (c.top + c.height / 2 - r.top) / kk }, function (res) {
+      if (res.error) return toast(res.error);
+      selected = res.id;
+      keepHolding(); drawLocks(); drawSelection();
+    });
+    return closeEditor();
+  }
+  var id = ed.id;
+  socket.emit("grab", { id: id }, function (ok) {
+    if (!ok) return toast("Das hat gerade jemand anders");
+    var it = board.find(id);
+    if (it) { it.text = text; it.color = ed.color; it.style = ed.style; board.draw(); drawSelection(); }
+    socket.emit("edit", { id: id, text: text, color: ed.color, style: ed.style });
+  });
+  closeEditor();
+});
+
+window.addEventListener("resize", resize);
+// The tablet's back button must not leave this page (the dashboard sends tablets back to the start page).
+function trapBack() { history.pushState(null, "", location.href); }
+trapBack();
+window.addEventListener("popstate", trapBack);
+// Newer WebViews skip history entries made without a touch, so add one on the first touch as well.
+window.addEventListener("pointerdown", function once() { window.removeEventListener("pointerdown", once, true); trapBack(); }, true);
+window.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+</script>
+</body>
+</html>
