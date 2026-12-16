@@ -18,9 +18,14 @@
   .item.locked { opacity: 0.55; }
   .help { position: absolute; left: 8px; right: 8px; text-align: center; font-size: 15px; line-height: 1.5; color: #ddd; pointer-events: none; }
   .help b { color: #fff; }
-  #helpTop { top: 8px; padding: 0 190px 0 8px; }
+  #helpTop { top: 8px; padding: 0 330px 0 8px; }
   #helpBottom { bottom: 8px; }
-  #bg { position: absolute; top: 8px; right: 8px; z-index: 7; font-size: 15px; padding: 10px 14px; border: 2px solid #888; border-radius: 10px; background: #333; color: #fff; }
+  #bg, #save { position: absolute; top: 8px; right: 8px; z-index: 7; font-size: 15px; padding: 10px 14px; border: 2px solid #888; border-radius: 10px; background: #333; color: #fff; }
+  #saveBox { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.7); display: none; align-items: flex-start; justify-content: center; padding-top: 6vh; z-index: 40; }
+  #saveBox div { background: #333; padding: 22px; border-radius: 14px; text-align: center; font-size: 20px; width: 90%; max-width: 480px; }
+  #saveBox input { width: 100%; font-size: 22px; padding: 10px; margin-top: 12px; border: 0; border-radius: 8px; text-align: center; -webkit-user-select: text; user-select: text; }
+  #saveBox button { font-size: 20px; margin: 18px 8px 0; padding: 14px 28px; border: 0; border-radius: 10px; }
+  #svOk { background: #08b0a0; color: #fff; }
   #over { position: absolute; left: 0; top: 0; pointer-events: none; display: none; z-index: 5; }
   .btn { position: absolute; left: 0; top: 0; width: 48px; height: 48px; margin: -24px 0 0 -24px; border: 2px solid #000; border-radius: 50%; background: #fff; color: #000; font-size: 28px; line-height: 42px; text-align: center; display: none; z-index: 6; touch-action: none; }
   .btn svg { display: block; margin: 8px auto; pointer-events: none; }
@@ -41,6 +46,7 @@
       <b>Zieh ein Bild aus der linken Leiste in den Raum.</b><br>
       Wisch in der Leiste nach oben oder unten, um mehr Bilder zu sehen.
     </div>
+    <button id="save">Speichern</button>
     <button id="bg"></button>
     <div id="board"></div>
     <svg id="over" xmlns="http://www.w3.org/2000/svg">
@@ -61,6 +67,7 @@
   <img id="ghost" alt="">
   <div id="toast"></div>
   <div id="offline">Verbinde …</div>
+  <div id="saveBox"><div>Bild vom Raum speichern?<br><small style="color:#bbb">Es kommt zur Presse (Ordner Traumklassen).</small><br><input id="svName" maxlength="50"><br><button id="svNo">Abbrechen</button><button id="svOk">Speichern</button></div></div>
   <div id="confirm"><div>Bild aus dem Raum löschen?<br><button id="no">Abbrechen</button><button id="yes">Löschen</button></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -95,6 +102,7 @@ function resize() {
 function setBg(v) {
   room.setBg(v);
   $("bg").textContent = v === "black" ? "Hintergrund: weiß" : "Hintergrund: schwarz";   // shows what a tap does
+  placeSave();
 }
 $("bg").addEventListener("click", function () { socket.emit("bg", room.bg === "black" ? "white" : "black"); });
 
@@ -287,7 +295,7 @@ function grab(id) {
 }
 
 main.addEventListener("pointerdown", function (e) {
-  if (e.target.classList.contains("btn") || e.target.id === "bg") return;
+  if (e.target.classList.contains("btn") || e.target.id === "bg" || e.target.id === "save") return;
   main.setPointerCapture(e.pointerId);
   var p = point(e);
   pointers[e.pointerId] = p;
@@ -392,6 +400,56 @@ function dragButton(el, type) {
 dragButton($("bTurn"), "turn");
 dragButton($("bUp"), "up");
 dragButton($("bScale"), "scale");
+
+// ---------- save a picture of the room (goes to "saved"; the main laptop takes it to the Presse) ----------
+// Rendered here in the browser at 1920x1080, same perspective as on screen (from the local operator page).
+function renderRoom() {
+  var c = document.createElement("canvas");
+  c.width = 1920; c.height = 1080;
+  var g = c.getContext("2d"), k = c.width / 1600;
+  g.fillStyle = room.bg === "black" ? "#000" : "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  var items = room.items.filter(function (it) { return room.assets[it.asset]; });
+  return Promise.all(items.map(function (it) {
+    var img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = assetUrl(it.asset);
+    return img.decode().then(function () { return img; });
+  })).then(function (images) {
+    var svg = new XMLSerializer().serializeToString(room.svg).replace("<svg ", '<svg width="1920" height="1080" ');
+    var lines = new Image();
+    lines.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    return lines.decode().then(function () {
+      g.drawImage(lines, 0, 0, 1920, 1080);
+      var order = items.map(function (it, n) { var q = quadOf(it, room.assets[it.asset]); return { n: n, q: q, d: (q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4 }; })
+        .sort(function (a, b) { return b.d - a.d; });   // far to near
+      order.forEach(function (o) { drawWarped(g, images[o.n], o.q, k); });
+      return c.toDataURL("image/png").split(",")[1];
+    });
+  });
+}
+var saving = false;
+function placeSave() { $("save").style.right = ($("bg").offsetWidth + 16) + "px"; }
+$("save").addEventListener("click", function () {
+  if (!room.items.length) return toast("Der Raum ist leer");
+  var d = new Date(), pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  $("svName").value = "Traumklasse " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  $("saveBox").style.display = "flex";
+});
+$("svNo").addEventListener("click", function () { $("saveBox").style.display = "none"; });
+$("svName").addEventListener("keydown", function (e) { if (e.key === "Enter") $("svOk").click(); });
+$("svOk").addEventListener("click", function () {
+  if (saving) return;
+  saving = true;
+  var name = $("svName").value.trim() || "Traumklasse";
+  $("saveBox").style.display = "none";
+  select(null);
+  toast("Speichere …");
+  renderRoom().then(function (png) { return window.apiExport(name + " (Raum 3D)", png); })
+    .then(function () { toast("Gespeichert: " + name); })
+    .catch(function (e) { toast("Speichern hat nicht geklappt: " + (e && e.message || e)); })
+    .then(function () { saving = false; });
+});
 
 window.addEventListener("resize", resize);
 // The tablet's back button must not leave this page (the dashboard sends tablets back to the start page).

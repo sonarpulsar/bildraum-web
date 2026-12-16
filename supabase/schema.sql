@@ -102,3 +102,6 @@ create policy "bildraum open select" on storage.objects for select to anon, auth
 create policy "bildraum open insert" on storage.objects for insert to anon, authenticated with check (bucket_id in ('assets', 'thumbs', 'saved'));
 create policy "bildraum open update" on storage.objects for update to anon, authenticated using (bucket_id in ('assets', 'thumbs', 'saved'));
 create policy "bildraum open delete" on storage.objects for delete to anon, authenticated using (bucket_id in ('assets', 'thumbs', 'saved'));
+
+-- ---------- Zukunftskonferenz (2026-12-16): caption for pictures from the stage 3 camera app ----------
+alter table public.assets add column if not exists caption text not null default '';

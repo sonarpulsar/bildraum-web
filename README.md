@@ -6,6 +6,7 @@ Web version of the Bildraum and Raum 3D for testing with colleagues. Same pages 
 **The local show version is unchanged.** Fixes made in one place have to be copied to the other.
 
 Pages: `/start` (links) · `/` Bildraum · `/raum` Raum 3D · `/projector`, `/raum-projector` (view only) · `/library` (upload and delete pictures, exported canvases, clear boards).
+Raum 3D has a **Speichern** button (1920x1080 PNG into `saved`, name ends in "(Raum 3D)"); for the Zukunftskonferenz the main laptop takes these to the Presse (folder Traumklassen). Run `supabase/konferenz.sql` once.
 Not included: the camera app / cut-out (upload ready cut-out PNGs in `/library` instead) and the operator page (save from the tablet **Export** button instead).
 
 ## Important
